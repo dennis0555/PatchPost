@@ -38,6 +38,19 @@ def test_html_to_markdown():
     assert images == ["https://a.b/i.png"]
 
 
+def test_html_cleanup_for_riot_articles():
+    src = (
+        "<h2>&nbsp;</h2><p>Intro</p><h3></h3>"
+        '<a href="https://cdn.example.com/bild.png?tag=LoL">https://cdn.example.com/bild.png?tag=LoL</a>'
+        "<p>&nbsp; Autor Name</p><p>**fett** **auch fett**</p>"
+    )
+    md, _ = html_to_markdown(src)
+    assert not any(line.strip() in ("** **", "****") for line in md.splitlines())
+    assert "bild.png" not in md
+    assert "\nAutor Name" in md
+    assert "**fett** **auch fett**" in md  # normale Fettschrift bleibt erhalten
+
+
 def test_patch_detection():
     assert looks_like_patch("Patch Notes 1.4")
     assert looks_like_patch("Hotfix for crashes")

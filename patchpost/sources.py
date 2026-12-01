@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import asyncio
 import calendar
+import logging
 import re
 from dataclasses import dataclass
 from urllib.parse import urlparse
@@ -16,6 +17,8 @@ import aiohttp
 import feedparser
 
 from .formatting import html_to_markdown, looks_like_patch, steam_bbcode_to_markdown
+
+log = logging.getLogger("patchpost")
 
 USER_AGENT = "PatchPost/1.0 (self-hosted Discord bot)"
 
@@ -186,6 +189,25 @@ async def fetch_rss(session: aiohttp.ClientSession, url: str, count: int = 15) -
 # --------------------------------------------------------------------------- #
 # Gemeinsamer Einstieg
 # --------------------------------------------------------------------------- #
+
+async def enrich(session: aiohttp.ClientSession, source: str, item: NewsItem) -> NewsItem:
+    """Ergänzt eine Meldung kurz vor dem Posten um den vollen Text.
+
+    Wird nur für Meldungen aufgerufen, die wirklich gepostet werden, damit nicht
+    bei jedem Abruf jede Artikelseite geladen wird. Schlägt es fehl, bleibt
+    der kurze Teaser stehen.
+    """
+    if source == "riot" and item.url:
+        from .riot import fetch_article_body
+        try:
+            body = await fetch_article_body(session, item.url)
+        except Exception as e:  # Ein fehlender Auszug soll nie das Posten verhindern
+            log.warning("Konnte Riot-Artikel nicht laden (%s): %s", item.url, e)
+            body = None
+        if body:
+            item.body = body
+    return item
+
 
 async def fetch(session: aiohttp.ClientSession, source: str, target: str) -> list[NewsItem]:
     if source == "steam":

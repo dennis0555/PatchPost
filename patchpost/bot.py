@@ -182,10 +182,12 @@ class PatchPost(commands.Bot):
         self.db.mark_seen(source, target, [i.id for i in new])
 
         for item in new[-MAX_POSTS_PER_FEED:]:
+            targets = [sub for sub in subs if item.is_patch or not sub.patch_only]
+            if not targets:
+                continue
             log.info("Neu bei %s: %s", subs[0].name, item.title)
-            for sub in subs:
-                if sub.patch_only and not item.is_patch:
-                    continue
+            await sources.enrich(self.session, source, item)  # z. B. Patch-Text von Riot nachladen
+            for sub in targets:
                 await self.post(sub, item)
 
     async def post(self, sub: Subscription, item: NewsItem) -> bool:
@@ -343,8 +345,10 @@ class PatchCommands(app_commands.Group):
             f"✅ **{name}** abonniert → {channel.mention}{extra}\n"
             f"Neue Meldungen werden alle {self.bot.poll_minutes} Minuten geprüft. Abo-ID: `{sub_id}`"
         )
-        latest = max(items, key=lambda i: i.published) if items else None
+        candidates = [i for i in items if i.is_patch] if patch_only else items
+        latest = max(candidates, key=lambda i: i.published) if candidates else None
         if latest:
+            await sources.enrich(self.bot.session, source, latest)
             await interaction.followup.send(
                 text + "\nSo sieht die neueste Meldung aus:",
                 embed=build_embed(name, source, latest),
@@ -587,7 +591,9 @@ class PatchCommands(app_commands.Group):
             await interaction.followup.send(f"Die Quelle hat aktuell keine Meldungen{hint}.", ephemeral=True)
             return
 
-        ok = await self.bot.post(sub, max(items, key=lambda i: i.published))
+        newest = max(items, key=lambda i: i.published)
+        await sources.enrich(self.bot.session, sub.source, newest)
+        ok = await self.bot.post(sub, newest)
         await interaction.followup.send(
             f"✅ Test-Meldung in <#{sub.channel_id}> gepostet." if ok
             else f"❌ Konnte nicht in <#{sub.channel_id}> posten – fehlen mir dort Rechte?",

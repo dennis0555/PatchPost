@@ -183,10 +183,17 @@ def html_to_markdown(text: str) -> tuple[str, list[str]]:
     text = re.sub(r'<a[^>]+href=["\']([^"\']+)["\'][^>]*>(.*?)</a>', _link, text, flags=_FLAGS)
     text = re.sub(r"<br\s*/?>", "\n", text, flags=re.IGNORECASE)
     text = re.sub(r"<li[^>]*>", "\n• ", text, flags=re.IGNORECASE)
+    text = re.sub(r"<(p|div|blockquote)(?:\s[^>]*)?>", "\n", text, flags=re.IGNORECASE)
     text = re.sub(r"</(p|div|ul|ol|blockquote|tr|table)\s*>", "\n\n", text, flags=re.IGNORECASE)
     text = re.sub(r"<[^>]+>", "", text)
 
-    return _cleanup(html.unescape(text)), images
+    text = html.unescape(text).replace("\xa0", " ")
+    text = "\n".join(line.strip() for line in text.split("\n"))
+    # Leere Überschriften ("**  **", "****") und nackte Bild-Links entfernen
+    text = re.sub(r"(?m)^\*\*\s*\*\*$", "", text)
+    text = re.sub(r"(?im)^https?://\S+\.(?:png|jpe?g|gif|webp)(?:\?\S*)?$", "", text)
+
+    return _cleanup(text), images
 
 
 # --------------------------------------------------------------------------- #

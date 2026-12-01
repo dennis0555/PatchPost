@@ -102,3 +102,35 @@ async def fetch_riot(session: aiohttp.ClientSession, game: str, count: int = 20)
 
     items.sort(key=lambda i: i.published, reverse=True)
     return items[:count]
+
+
+async def fetch_article_body(session: aiohttp.ClientSession, url: str) -> str | None:
+    """Holt den vollständigen Text eines Riot-Artikels (z. B. die Patch Notes).
+
+    Die News-Übersicht enthält nur einen kurzen Teaser. Der eigentliche Text
+    steht auf der Artikelseite in Blöcken wie `articleRichText` (VALORANT)
+    oder `patchNotesRichText` (League of Legends).
+    Gibt None zurück, wenn die Seite nicht von Riot ist (z. B. YouTube-Links).
+    """
+    if not any(url.startswith(base + "/") for _, base in RIOT_GAMES.values()):
+        return None
+    try:
+        async with session.get(url) as resp:
+            resp.raise_for_status()
+            page = await resp.text()
+    except (aiohttp.ClientError, asyncio.TimeoutError) as e:
+        raise SourceError(f"Riot-Artikel nicht erreichbar: {e}") from e
+
+    m = _NEXT_DATA_RE.search(page)
+    if not m:
+        return None
+    blades = json.loads(m.group(1)).get("props", {}).get("pageProps", {}).get("page", {}).get("blades", [])
+    parts = [
+        b["richText"]["body"]
+        for b in blades
+        if str(b.get("type", "")).endswith("RichText")
+        and isinstance(b.get("richText"), dict)
+        and b["richText"].get("body")
+    ]
+    body, _ = html_to_markdown("\n".join(parts))
+    return body or None
