@@ -3,6 +3,9 @@
 .env.*
 !.env.example
 
+# Export-Pakete für den Server-Umzug (enthalten den Token!)
+patchpost-export*.tar.gz
+
 # Laufzeitdaten
 *.db
 *.db-journal

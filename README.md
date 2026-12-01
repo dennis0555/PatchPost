@@ -70,6 +70,45 @@ docker build -t patchpost .
 docker run -d --name patchpost --env-file .env -v patchpost-data:/data --restart unless-stopped patchpost
 ```
 
+## Umzug auf einen Ubuntu-Server
+
+Mit zwei Skripten ziehst du den Bot **samt Token, Einstellungen und allen Abos** auf einen Server um. Du musst nichts neu einrichten, und schon gepostete Meldungen werden nicht noch einmal gepostet. Voraussetzung ist Ubuntu 22.04 oder neuer mit `sudo`-Rechten.
+
+**1. Auf dem Windows-PC exportieren** (im Projektordner):
+
+```powershell
+powershell -ExecutionPolicy Bypass -File deploy\export.ps1
+```
+
+Das erzeugt `patchpost-export.tar.gz`. ⚠️ **Die Datei enthält deinen Bot-Token**, also nicht teilen und nach dem Umzug löschen.
+
+**2. Bot auf dem PC beenden** (Strg+C). Der Bot darf nur an einem Ort laufen, sonst wird alles doppelt gepostet.
+
+**3. Paket auf den Server kopieren:**
+
+```powershell
+scp patchpost-export.tar.gz BENUTZER@SERVER:~/
+```
+
+**4. Auf dem Server installieren:**
+
+```bash
+mkdir -p ~/patchpost-export && tar -xzf ~/patchpost-export.tar.gz -C ~/patchpost-export
+sudo bash ~/patchpost-export/deploy/install.sh
+rm -r ~/patchpost-export ~/patchpost-export.tar.gz   # Token-Kopie wieder löschen
+```
+
+Das Skript installiert Python und richtet den Bot unter `/opt/patchpost` als **systemd-Dienst** ein. Er läuft dann im Hintergrund, startet nach einem Absturz neu und startet beim Booten automatisch.
+
+| Aufgabe | Befehl |
+|---|---|
+| Logs live ansehen | `sudo journalctl -u patchpost -f` |
+| Status | `sudo systemctl status patchpost` |
+| Neu starten | `sudo systemctl restart patchpost` |
+| Einstellungen ändern | `sudo nano /opt/patchpost/.env`, danach neu starten |
+
+**Update:** Exportiere erneut auf dem PC und führe `install.sh` noch einmal aus. Der Code wird ersetzt, Token und Abos auf dem Server bleiben erhalten. Willst du stattdessen den Stand vom PC übernehmen, nimm `--force-import`. Dann wird vorher ein Backup in `/opt/patchpost/backups/` angelegt.
+
 ## Einstellungen (`.env`)
 
 | Variable | Standard | Bedeutung |
@@ -95,6 +134,9 @@ patchpost/
 ├── epic.py        Epic-Gratisspiele, Fortnite-Status und Fortnite-News
 ├── formatting.py  Steam-BBCode / HTML → Discord-Markdown, Patch-Erkennung
 └── db.py          SQLite: Abos und schon gesehene Meldungen
+deploy/
+├── export.ps1     Windows: Code + .env + Datenbank in ein Paket packen
+└── install.sh     Ubuntu: installieren, Daten importieren, systemd-Dienst einrichten
 tests/
 └── test_formatting.py
 ```
